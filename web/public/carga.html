@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carga de accionistas · Retención en la fuente</title>
+  <link rel="stylesheet" href="/estilos.css">
+  <script type="importmap">{ "imports": { "decimal.js": "/vendor/decimal.mjs" } }</script>
+</head>
+<body>
+  <header class="cabecera">
+    <h1>Retención en la fuente · Carga de accionistas (HU-02)</h1>
+    <a id="a01" class="boton secundario" href="/web/api/plantilla">Descargar plantilla</a>
+  </header>
+  <main>
+    <p class="aviso">Esta demo trabaja con datos sintéticos, no con datos reales del banco.</p>
+
+    <form id="formulario" novalidate>
+      <fieldset id="parametros">
+        <legend>Parámetros de la distribución</legend>
+        <div class="rejilla">
+          <label>Identificador de la distribución<input name="id_distribucion" maxlength="30" autocomplete="off"><span class="error" data-error="id_distribucion"></span></label>
+          <label>Ejercicio (año)<input name="ejercicio" inputmode="numeric" maxlength="4"><span class="error" data-error="ejercicio"></span></label>
+          <label>Fecha de corte (dd/mm/aaaa)<input name="fecha_corte" placeholder="dd/mm/aaaa"><span class="error" data-error="fecha_corte"></span></label>
+          <label>Cómo informa el dividendo
+            <select name="forma_dividendo">
+              <option value="" selected>Seleccione…</option>
+              <option value="DIVIDENDOS_ANIO">Dividendos del año</option>
+              <option value="DIVIDENDO_ACCION_MENSUAL">Dividendo por acción mensual</option>
+            </select><span class="error" data-error="forma_dividendo"></span></label>
+          <label data-solo="DIVIDENDOS_ANIO">Dividendos del año (pesos)<input name="dividendos_anio" inputmode="decimal"><span class="error" data-error="dividendos_anio"></span></label>
+          <label data-solo="DIVIDENDO_ACCION_MENSUAL">Dividendo por acción mensual (pesos)<input name="dividendo_accion_mensual" inputmode="decimal"><span class="error" data-error="dividendo_accion_mensual"></span></label>
+          <label>Total de acciones<input name="total_acciones" inputmode="numeric"><span class="error" data-error="total_acciones"></span></label>
+          <label>Número de cuotas (1 a 12)<input name="numero_cuotas" inputmode="numeric"><span class="error" data-error="numero_cuotas"></span></label>
+          <label>UVT de la distribución (pesos)<input name="uvt" inputmode="numeric"><span class="error" data-error="uvt"></span></label>
+          <label>Umbral (número de UVT)<input name="umbral_uvt" inputmode="numeric"><span class="error" data-error="umbral_uvt"></span><span class="nota" id="umbral_pesos"></span></label>
+          <label>Retención trasladable total (pesos; cero si no hubo)<input name="trasladable_total" inputmode="decimal"><span class="error" data-error="trasladable_total"></span></label>
+          <label id="cuotas_aval" hidden>Cuotas de la trasladable de Grupo Aval
+            <select name="cuotas_trasladable_aval"><option value="">Seleccione…</option><option value="12">12</option><option value="6">6</option></select>
+            <span class="error" data-error="cuotas_trasladable_aval"></span></label>
+        </div>
+        <h3>Tarifa por concepto (porcentaje, 0 a 100)</h3>
+        <div class="rejilla" id="tarifas"></div>
+      </fieldset>
+
+      <fieldset id="archivo">
+        <legend>Archivo de accionistas</legend>
+        <div class="acciones">
+          <label>Archivo .xlsx<input type="file" id="entrada_archivo" accept=".xlsx"></label>
+          <button type="button" id="a04" class="secundario" disabled title="No hay un archivo cargado">Quitar archivo</button>
+        </div>
+        <div id="rechazo_archivo" class="alerta" hidden></div>
+        <div id="vista_previa" hidden>
+          <h3>Vista previa</h3>
+          <p id="resumen_previa"></p>
+          <table id="tabla_rechazos_previa" hidden><thead><tr><th>Fila</th><th>Identificación</th><th>Columna</th><th>Código</th><th>Motivo</th></tr></thead><tbody></tbody></table>
+          <div class="acciones"><button type="button" id="a05" class="secundario">Descargar errores</button></div>
+        </div>
+      </fieldset>
+    </form>
+
+    <div class="acciones">
+      <button type="button" id="a06" disabled title="Diligencie los parámetros y cargue un archivo">Solicitar cálculo</button>
+      <span id="motivo_a06" class="nota"></span>
+    </div>
+
+    <section id="corrida" hidden>
+      <h2>Corrida <span id="id_corrida"></span></h2>
+      <div class="acciones">
+        <progress id="avance" value="0" max="1"></progress><span id="texto_avance"></span>
+        <button type="button" id="a07" class="secundario">Cancelar corrida</button>
+      </div>
+      <div id="resumen_corrida" class="tarjetas"></div>
+      <div class="acciones">
+        <button type="button" id="a08" class="secundario" disabled>Reintentar filas</button>
+        <button type="button" id="a09" disabled>Ver resultado</button>
+        <button type="button" id="a10" class="secundario" disabled>Nueva carga</button>
+      </div>
+      <p id="mensaje_corrida" class="nota"></p>
+    </section>
+  </main>
+  <script type="module" src="/carga.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resultado de la corrida · Retención en la fuente</title>
+  <link rel="stylesheet" href="/estilos.css">
+  <script type="importmap">{ "imports": { "decimal.js": "/vendor/decimal.mjs" } }</script>
+</head>
+<body>
+  <header class="cabecera">
+    <h1>Retención en la fuente · Resultado de la corrida (HU-03)</h1>
+    <button type="button" id="v08" class="secundario" disabled>Exportar corrida</button>
+    <button type="button" id="v10" class="secundario" disabled>Nueva carga</button>
+  </header>
+  <main>
+    <p class="aviso" id="aviso">Datos sintéticos; reglas en estado Dicha o Desconocida señaladas.</p>
+    <p id="sin_resultados" class="alerta" hidden>No hay resultados para mostrar. <a href="/carga.html">Ir a la carga</a></p>
+    <p id="mensaje" class="nota" role="status"></p>
+    <div id="alertas"></div>
+    <section id="contenido" hidden>
+      <h2 id="encabezado"></h2>
+      <h3>Resumen</h3>
+      <div id="resumen" class="tarjetas"></div>
+      <h3>Control de cobertura</h3>
+      <table id="cobertura"></table>
+      <p class="nota" id="leyenda_cobertura">Una diferencia negativa indica que la corrida no incluye todas las acciones de la distribución</p>
+      <details><summary>Parámetros de la distribución</summary><table id="parametros"></table></details>
+
+      <section id="vista_tabla">
+        <h3>Accionistas</h3>
+        <div class="acciones">
+          <label>Buscar por identificación o nombre<input type="search" id="v01" autocomplete="off"></label>
+          <label>Estado<select id="f_estado"><option value="">Todos</option></select></label>
+          <label>Tipo de contribuyente<select id="f_tipo"><option value="">Todos</option></select></label>
+          <label>Concepto<select id="f_concepto"><option value="">Todos</option></select></label>
+          <button type="button" id="v03" class="secundario" disabled title="No hay búsqueda ni filtros activos">Limpiar</button>
+          <span id="contador" class="nota" role="status"></span>
+        </div>
+        <table id="tabla"><thead></thead><tbody></tbody></table>
+        <p id="sin_filas" class="nota" hidden>Sin resultados</p>
+      </section>
+
+      <section id="vista_detalle" hidden>
+        <button type="button" id="v06" class="secundario">Volver a la tabla</button>
+        <div id="detalle"></div>
+      </section>
+
+      <section id="seccion_rechazos">
+        <h3>Rechazos y errores</h3>
+        <table id="tabla_rechazos"><thead><tr><th>Fila</th><th>Identificación</th><th>Origen</th><th>Columna</th><th>Código</th><th>Motivo</th></tr></thead><tbody></tbody></table>
+        <div class="acciones"><button type="button" id="v09" class="secundario">Descargar rechazos</button></div>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="/resultado.js"></script>
+</body>
+</html>
