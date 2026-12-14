@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Retencion.Dominio\Retencion.Dominio.csproj" />
+    <ProjectReference Include="..\Retencion.Archivos\Retencion.Archivos.csproj" />
+    <ProjectReference Include="..\Retencion.Traza\Retencion.Traza.csproj" />
+  </ItemGroup>
+</Project>
