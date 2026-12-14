@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Retencion.Dominio/Retencion.Dominio.csproj" />
+    <Project Path="src/Retencion.Traza/Retencion.Traza.csproj" />
+    <Project Path="src/Retencion.Archivos/Retencion.Archivos.csproj" />
+    <Project Path="src/Retencion.Api/Retencion.Api.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Retencion.Pruebas/Retencion.Pruebas.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- S-02 y S-03: no depende de ASP.NET, ClosedXML ni SQLite (ARQ-01, sección 5). -->
+</Project>
