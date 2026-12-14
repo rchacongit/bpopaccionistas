@@ -1,0 +1,1170 @@
+openapi: 3.1.0
+info:
+  title: API de retención en la fuente – Módulo Accionistas (demo)
+  version: 0.2.0
+  summary: Cálculo de retención en la fuente, retención trasladable y neto a pagar de dividendos, y archivos Excel de la demo.
+  description: |
+    Contrato OpenAPI de la demo, escrito antes del código (CD-05 de la ARQ-01; PRQ-01 de la HU-01).
+    Versión 0.2.0 (14 de diciembre de 2026): borrador para revisión del Analista de Negocios y de la Fábrica
+    Smart. Frente a la 0.1.0 quita la llave de API (la demo no tiene autenticación), el campo `usuaria` de la
+    corrida y el parámetro `momento_descuento` (la retención se descuenta siempre mes a mes, R29). Ningún
+    endpoint se codifica antes de aprobar este contrato.
+
+    **Alcance**
+    - `POST /calculos`: contrato de la HU-01. Calcula un accionista por solicitud (SD-12 de la HU-01).
+    - `/archivos/...`: lectura y generación de los Excel de la HU-02 y la HU-03 con ClosedXML. Se agregan
+      aparte y no cambian el contrato de cálculo.
+
+    **Convenciones**
+    - Montos y porcentajes viajan como texto decimal (ADR-04 de la ARQ-01): punto decimal, sin separadores
+      de miles ni símbolo de moneda; por ejemplo, "180000000.00". El cliente los convierte a decimal exacto
+      (decimal.js en Node.js, `decimal` en .NET), nunca a coma flotante.
+    - Los montos de las respuestas no se redondean: llevan la precisión del cálculo decimal del servicio.
+      La presentación los muestra con dos decimales (SD-08 de la HU-01); el redondeo final sigue pendiente
+      (PA-07 de la HU-01). En los ejemplos se muestran con dos decimales.
+    - Los rechazos y errores siguen Problem Details (RFC 9457), con `codigo` y `motivo` en español. El
+      catálogo de códigos está en el esquema `Problema`.
+    - Toda falla de validación del cuerpo, incluida la falta de un campo obligatorio, responde 422 con su
+      código y motivo (CA-16 de la HU-01). El 400 queda solo para un cuerpo que no es JSON.
+    - Datos sintéticos: mientras el banco no entregue datos, toda respuesta de cálculo trae
+      `datos_sinteticos: true` (CA-18 de la HU-01).
+    - Privacidad: `POST /calculos` no admite el nombre del accionista (los esquemas no aceptan campos
+      adicionales), y el nombre no llega a la traza ni a los logs. Solo pasa, en memoria, por los endpoints
+      de archivos que lo necesitan para leer la plantilla y armar la exportación (precisa SG-06 de la ARQ-01
+      y RNF-04 de la HU-02: «el servicio» que no recibe el nombre es el cálculo de la HU-01).
+    - Sin autenticación: la demo no exige llave ni credenciales; el servicio escucha solo en 127.0.0.1
+      (SG-01 a SG-03 de la ARQ-01).
+    - Estados de las reglas: CONFIRMADA, DICHA, HIPOTESIS y DESCONOCIDA, como en el inventario de reglas.
+    - Las cifras de los ejemplos son sintéticas y salen de los criterios de aceptación de las HU.
+servers:
+  - url: http://127.0.0.1:5080/api/v1
+    description: Servicio de retención en la MacBook Pro (demo local, solo 127.0.0.1)
+tags:
+  - name: Cálculo
+    description: HU-01. Retención en la fuente, retención trasladable y neto a pagar de un accionista.
+  - name: Archivos
+    description: HU-02 y HU-03. Plantilla, lectura del archivo de accionistas y archivos de salida, con ClosedXML.
+  - name: Operación
+    description: Estado del servicio.
+
+paths:
+  /calculos:
+    post:
+      tags: [Cálculo]
+      operationId: calcularRetencion
+      summary: Calcula la retención, la trasladable y el neto de un accionista
+      description: |
+        Calcula un accionista con los parámetros de la distribución (HU-01, secciones 4, 5 y 7). No guarda
+        resultados: solo deja la traza de la solicitud (POST-02 de la HU-01). La misma entrada produce
+        siempre el mismo resultado (CA-15 y POST-07 de la HU-01).
+
+        **Reglas del cálculo**
+        1. Participación = numero_acciones ÷ total_acciones (R17). Se devuelve como porcentaje.
+        2. Dividendos del año del accionista = dividendos del año de la distribución × participación (R18).
+           Si `dividendo.forma` es DIVIDENDO_ACCION_MENSUAL, los dividendos del año del accionista son
+           valor × numero_acciones × 12 (Hipótesis: PA-05 de la HU-01; SD-09 y PA-06 de la HU-02).
+        3. Retención del año (R11, R12, R23), con la tarifa del concepto que llega en `tarifas`:
+           - EXENTO_POR_NORMA, GRUPO_EMPRESARIAL, CONCEPTO_7_5, CONCEPTO_10 y GRUPO_AVAL: dividendos del
+             año × tarifa ÷ 100. Para EXENTO_POR_NORMA, GRUPO_EMPRESARIAL y GRUPO_AVAL la tarifa esperada es
+             0 (R12, R30), pero también llega como parámetro.
+           - MAYOR_300_UVT_10: umbral en pesos = umbral_uvt × uvt. Si los dividendos del año son mayores
+             que el umbral (estrictamente, AL-13 de la HU-01), retención = (dividendos − umbral) × tarifa
+             ÷ 100; si no, 0.
+        4. Combinaciones válidas de tipo y concepto (sección 7 de la HU-01):
+           JURIDICA_DOMICILIADA con EXENTO_POR_NORMA, GRUPO_EMPRESARIAL, CONCEPTO_7_5 o GRUPO_AVAL
+           (GRUPO_AVAL es Hipótesis); JURIDICA_NO_DOMICILIADA con CONCEPTO_10; NATURAL_DOMICILIADA con
+           MAYOR_300_UVT_10. NATURAL_NO_DOMICILIADA se rechaza con RET-007 («sin regla definida»); otra
+           combinación, con RET-006.
+        5. Trasladable (R24, R26, R30): 0 si `trasladable_ya_aplicada` es true; si no,
+           trasladable_total × participación. `trasladable_aplicada_en_esta_respuesta` es true cuando la
+           marca llega en false y trasladable_total es mayor que cero.
+        6. Neto del año = dividendos − retención − trasladable (R27).
+        7. Cuotas (R28, R29), con n = numero_cuotas:
+           - Dividendos de cada cuota = dividendos del año ÷ n.
+           - Retención: retención ÷ n en cada cuota; se descuenta siempre mes a mes (R29, Confirmada el
+             14 de diciembre).
+           - Trasladable: toda en la cuota 1 (R26). Para GRUPO_AVAL, se reparte en partes iguales en las
+             primeras `cuotas_trasladable_aval` cuotas (Hipótesis; CA-05 de la HU-01).
+           - Neto de cada cuota = dividendos − retención − trasladable de la cuota.
+           - La última cuota de cada concepto absorbe el residuo de la división, para que la suma de las
+             cuotas sea igual al valor del año (CA-09 de la HU-01; Hipótesis).
+        8. Sin redondeo de valores intermedios (RNF-01 de la HU-01).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudCalculo'
+            examples:
+              ca02JuridicaDomiciliada:
+                summary: CA-02 y CA-11 de la HU-01 (ID-0001, jurídica domiciliada 7,5 %, mes a mes)
+                value:
+                  id_corrida: CORRIDA-20261211-001
+                  distribucion: &parametrosDemo
+                    id_distribucion: DIV-2026-DEMO
+                    ejercicio: 2026
+                    fecha_corte: '2026-12-01'
+                    dividendo:
+                      forma: DIVIDENDOS_ANIO
+                      valor: '96000000000.00'
+                    total_acciones: 8000000000
+                    numero_cuotas: 12
+                    uvt: '40000'
+                    umbral_uvt: 300
+                    tarifas:
+                      exento_por_norma: '0'
+                      grupo_empresarial: '0'
+                      concepto_7_5: '7.5'
+                      concepto_10: '10'
+                      mayor_300_uvt_10: '10'
+                      grupo_aval: '0'
+                    trasladable_total: '400000000.00'
+                  accionista:
+                    identificacion: ID-0001
+                    numero_acciones: 15000000
+                    tipo_contribuyente: JURIDICA_DOMICILIADA
+                    concepto_retencion: CONCEPTO_7_5
+                    trasladable_ya_aplicada: false
+              ca06NaturalSobreUmbral:
+                summary: CA-06 de la HU-01 (ID-0005, persona natural sobre el umbral)
+                value:
+                  id_corrida: CORRIDA-20261211-001
+                  distribucion: *parametrosDemo
+                  accionista:
+                    identificacion: ID-0005
+                    numero_acciones: 2500000
+                    tipo_contribuyente: NATURAL_DOMICILIADA
+                    concepto_retencion: MAYOR_300_UVT_10
+                    trasladable_ya_aplicada: false
+              naturalNoDomiciliada:
+                summary: CA-06 de la HU-02 (ID-0008, persona natural no domiciliada; se rechaza)
+                value:
+                  id_corrida: CORRIDA-20261211-001
+                  distribucion: *parametrosDemo
+                  accionista:
+                    identificacion: ID-0008
+                    numero_acciones: 5000000
+                    tipo_contribuyente: NATURAL_NO_DOMICILIADA
+                    concepto_retencion: CONCEPTO_10
+                    trasladable_ya_aplicada: false
+      responses:
+        '200':
+          description: Accionista calculado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoCalculo'
+              examples:
+                ca02JuridicaDomiciliada:
+                  summary: CA-02 y CA-11 de la HU-01; CA-04 y CA-05 de la HU-03
+                  value: &resultadoCa02
+                    id_solicitud: 3f2b8c1e-5d4a-4e7b-9a10-2c6d8e4f1a23
+                    id_corrida: CORRIDA-20261211-001
+                    fecha_hora: '2026-12-11T10:00:01-05:00'
+                    estado: CALCULADO
+                    datos_sinteticos: true
+                    version_calculo: 0.2.0
+                    identificacion: ID-0001
+                    participacion_porcentaje: '0.1875'
+                    anual:
+                      dividendos: '180000000.00'
+                      retencion: '13500000.00'
+                      trasladable: '750000.00'
+                      neto: '165750000.00'
+                    desglose:
+                      base_retencion: '180000000.00'
+                      tarifa_aplicada_porcentaje: '7.5'
+                    cuotas:
+                      - {numero: 1, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '750000.00', neto: '13125000.00'}
+                      - {numero: 2, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 3, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 4, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 5, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 6, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 7, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 8, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 9, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 10, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 11, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                      - {numero: 12, dividendos: '15000000.00', retencion: '1125000.00', trasladable: '0.00', neto: '13875000.00'}
+                    trasladable_aplicada_en_esta_respuesta: true
+                    parametros_usados: *parametrosDemo
+                    reglas_aplicadas:
+                      - {regla: R17, descripcion: 'Participación = acciones ÷ total de acciones', estado: CONFIRMADA}
+                      - {regla: R18, descripcion: 'Dividendo = dividendos del año × participación', estado: CONFIRMADA}
+                      - {regla: R11, descripcion: 'Tarifa del concepto 7,5 %', estado: DICHA, supuesto: SD-01}
+                      - {regla: R24, descripcion: 'Trasladable = trasladable total × participación', estado: CONFIRMADA}
+                      - {regla: R26, descripcion: 'Trasladable una sola vez, en el primer pago', estado: CONFIRMADA}
+                      - {regla: R27, descripcion: 'Neto = dividendos − retención − trasladable', estado: CONFIRMADA}
+                      - {regla: R28, descripcion: 'Pago en cuotas mensuales', estado: CONFIRMADA}
+                      - {regla: R29, descripcion: 'Retención descontada mes a mes', estado: CONFIRMADA}
+                ca06NaturalSobreUmbral:
+                  summary: CA-06 de la HU-01; CA-06 de la HU-03
+                  value:
+                    id_solicitud: 9a7d1c42-0b6e-4f3a-8e25-71c4b9d03e58
+                    id_corrida: CORRIDA-20261211-001
+                    fecha_hora: '2026-12-11T10:00:05-05:00'
+                    estado: CALCULADO
+                    datos_sinteticos: true
+                    version_calculo: 0.2.0
+                    identificacion: ID-0005
+                    participacion_porcentaje: '0.03125'
+                    anual:
+                      dividendos: '30000000.00'
+                      retencion: '1800000.00'
+                      trasladable: '125000.00'
+                      neto: '28075000.00'
+                    desglose:
+                      base_retencion: '18000000.00'
+                      tarifa_aplicada_porcentaje: '10'
+                      umbral_pesos: '12000000.00'
+                      exceso_umbral: '18000000.00'
+                    cuotas:
+                      - {numero: 1, dividendos: '2500000.00', retencion: '150000.00', trasladable: '125000.00', neto: '2225000.00'}
+                      - {numero: 2, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 3, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 4, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 5, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 6, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 7, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 8, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 9, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 10, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 11, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                      - {numero: 12, dividendos: '2500000.00', retencion: '150000.00', trasladable: '0.00', neto: '2350000.00'}
+                    trasladable_aplicada_en_esta_respuesta: true
+                    parametros_usados: *parametrosDemo
+                    reglas_aplicadas:
+                      - {regla: R17, descripcion: 'Participación = acciones ÷ total de acciones', estado: CONFIRMADA}
+                      - {regla: R18, descripcion: 'Dividendo = dividendos del año × participación', estado: CONFIRMADA}
+                      - {regla: R11, descripcion: 'Tarifa del concepto >300 UVT - 10 %', estado: DICHA, supuesto: SD-01}
+                      - {regla: R21, descripcion: 'UVT como parámetro externo', estado: CONFIRMADA, supuesto: SD-02}
+                      - {regla: R23, descripcion: 'El 10 % se aplica solo sobre el exceso de 300 UVT', estado: CONFIRMADA}
+                      - {regla: R24, descripcion: 'Trasladable = trasladable total × participación', estado: CONFIRMADA}
+                      - {regla: R26, descripcion: 'Trasladable una sola vez, en el primer pago', estado: CONFIRMADA}
+                      - {regla: R27, descripcion: 'Neto = dividendos − retención − trasladable', estado: CONFIRMADA}
+                      - {regla: R28, descripcion: 'Pago en cuotas mensuales', estado: CONFIRMADA}
+                      - {regla: R29, descripcion: 'Retención descontada mes a mes', estado: CONFIRMADA}
+        '400':
+          $ref: '#/components/responses/SolicitudMalFormada'
+        '422':
+          description: Solicitud rechazada por una regla de negocio o de validación. No trae valores parciales.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+              examples:
+                sinReglaDefinida:
+                  summary: CA-06 de la HU-02 (persona natural no domiciliada)
+                  value:
+                    type: urn:retencion-fuente:problema:RET-007
+                    title: Sin regla definida
+                    status: 422
+                    codigo: RET-007
+                    motivo: 'Sin regla definida: persona natural no domiciliada (SD-06 de la HU-01)'
+                    campo: accionista.tipo_contribuyente
+                    regla: AL-03 de la HU-01
+                    id_solicitud: 5c0e7a91-2d3b-4c8f-b6a4-0e9f1d27c6b3
+                conceptoVacio:
+                  summary: AL-03 de la HU-01 (concepto vacío)
+                  value:
+                    type: urn:retencion-fuente:problema:RET-005
+                    title: Concepto vacío
+                    status: 422
+                    codigo: RET-005
+                    motivo: Contabilidad debe completarlo con RUT o carta
+                    campo: accionista.concepto_retencion
+                    regla: AL-03 de la HU-01
+                    id_solicitud: 7b41d0c3-8e2a-4f6d-a915-3c8e6b2f0d74
+                cuotasAvalFaltantes:
+                  summary: AL-07 de la HU-01 (Grupo Aval sin cuotas de su trasladable)
+                  value:
+                    type: urn:retencion-fuente:problema:RET-009
+                    title: Faltan las cuotas de la trasladable de Grupo Aval
+                    status: 422
+                    codigo: RET-009
+                    motivo: Seleccione las cuotas de la trasladable de Grupo Aval (12 o 6)
+                    campo: distribucion.cuotas_trasladable_aval
+                    regla: AL-04 y AL-07 de la HU-01
+                    id_solicitud: e2d94b17-6a0c-4b5e-8f39-a1c7d3e05b62
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+
+  /archivos/plantilla:
+    get:
+      tags: [Archivos]
+      operationId: descargarPlantilla
+      summary: Entrega la plantilla vigente del archivo de accionistas
+      description: |
+        A-01 de la HU-02. Archivo .xlsx sin macros con la hoja «Accionistas» (encabezado en la fila 1 con las
+        columnas identificacion, nombre, numero_acciones, tipo_contribuyente, concepto_retencion y
+        trasladable_ya_aplicada, y listas de valores en las columnas de lista) y la hoja «Control»
+        («version_plantilla» en A1 y la versión en B1). Supuesto SD-02 de la HU-02.
+      responses:
+        '200':
+          description: Plantilla generada con ClosedXML.
+          headers:
+            Content-Disposition:
+              description: 'attachment; filename="plantilla_accionistas_v1.xlsx"'
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                $ref: '#/components/schemas/ArchivoXlsx'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /archivos/lecturas:
+    post:
+      tags: [Archivos]
+      operationId: leerArchivoAccionistas
+      summary: Lee el archivo de accionistas y devuelve sus filas validadas
+      description: |
+        A-03 de la HU-02. Recibe el .xlsx y lo lee en memoria con ClosedXML; no lo guarda en disco (RNF-04 de
+        la HU-02). Reglas de lectura (sección 8 de la ARQ-01):
+        - Solo .xlsx sin macros (LX-01). Un archivo con macros se rechaza aunque su extensión sea .xlsx.
+        - Cada celda se lee con el valor que Excel guardó (`CachedValue`); nunca se recalculan fórmulas
+          (LX-03). Una fórmula sin valor guardado rechaza la fila con FIL-009 (LX-04).
+        - Normalización (RF-06 de la HU-02): ignora mayúsculas, tildes y espacios sobrantes; lee como texto
+          las identificaciones numéricas; en el concepto, 0,075 y 0,1 se leen como «7,5%» y «10%»; otro
+          número se rechaza con FIL-007 (AL-17 de la HU-02).
+        - Devuelve el nombre solo si el archivo trae la columna; no lo escribe en logs ni en la traza.
+        - Valida estructura, no reglas de negocio: la combinación de tipo y concepto la valida
+          `POST /calculos` (RF-03 de la HU-02). Por eso una persona natural no domiciliada pasa la lectura.
+        - Una fila inválida no detiene la lectura (RF-04); una identificación repetida rechaza todas sus
+          filas (RF-05).
+        - Máximo de filas configurable; supuesto de la demo: 200 (SD-04 de la HU-02). Tamaño máximo del
+          archivo configurable; valor propuesto 5 MB, por confirmar (PA-ARQ-03 de la ARQ-01).
+
+        Textos del Excel de Contabilidad y su código en el contrato:
+        - tipo_contribuyente: «Juridica Domiciliado» → JURIDICA_DOMICILIADA; «Juridica No Domiciliado» →
+          JURIDICA_NO_DOMICILIADA; «Natural Domiciliado» → NATURAL_DOMICILIADA; «Natural No Domiciliado» →
+          NATURAL_NO_DOMICILIADA.
+        - concepto_retencion: «Exento por norma» → EXENTO_POR_NORMA; «Grupo Empresarial» →
+          GRUPO_EMPRESARIAL; «7,5%» → CONCEPTO_7_5; «10%» → CONCEPTO_10; «>300 UVT - 10%» →
+          MAYOR_300_UVT_10; «Grupo Aval» → GRUPO_AVAL.
+        - trasladable_ya_aplicada: «Sí» → true; «No» → false.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              additionalProperties: false
+              properties:
+                archivo:
+                  $ref: '#/components/schemas/ArchivoXlsx'
+            encoding:
+              archivo:
+                contentType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        '200':
+          description: Archivo leído. Trae las filas válidas y las rechazadas con su motivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LecturaArchivo'
+              examples:
+                archivoDePrueba:
+                  summary: Archivo de prueba de 8 filas de la HU-02 (sección 11; CA-04)
+                  value:
+                    version_plantilla: '1'
+                    incluye_nombre: false
+                    total_filas: 8
+                    requiere_cuotas_aval: false
+                    filas_validas:
+                      - {fila: 2, identificacion: ID-0001, numero_acciones: 15000000, tipo_contribuyente: JURIDICA_DOMICILIADA, concepto_retencion: CONCEPTO_7_5, trasladable_ya_aplicada: false}
+                      - {fila: 3, identificacion: ID-0002, numero_acciones: 24000000, tipo_contribuyente: JURIDICA_NO_DOMICILIADA, concepto_retencion: CONCEPTO_10, trasladable_ya_aplicada: false}
+                      - {fila: 4, identificacion: ID-0003, numero_acciones: 90000000, tipo_contribuyente: JURIDICA_DOMICILIADA, concepto_retencion: EXENTO_POR_NORMA, trasladable_ya_aplicada: false}
+                      - {fila: 5, identificacion: ID-0004, numero_acciones: 36000000, tipo_contribuyente: JURIDICA_DOMICILIADA, concepto_retencion: GRUPO_EMPRESARIAL, trasladable_ya_aplicada: false}
+                      - {fila: 6, identificacion: ID-0005, numero_acciones: 2500000, tipo_contribuyente: NATURAL_DOMICILIADA, concepto_retencion: MAYOR_300_UVT_10, trasladable_ya_aplicada: false}
+                      - {fila: 7, identificacion: ID-0006, numero_acciones: 999900, tipo_contribuyente: NATURAL_DOMICILIADA, concepto_retencion: MAYOR_300_UVT_10, trasladable_ya_aplicada: false}
+                      - {fila: 9, identificacion: ID-0008, numero_acciones: 5000000, tipo_contribuyente: NATURAL_NO_DOMICILIADA, concepto_retencion: CONCEPTO_10, trasladable_ya_aplicada: false}
+                    filas_rechazadas:
+                      - {fila: 8, identificacion: ID-0007, columna: concepto_retencion, codigo: FIL-006, motivo: Contabilidad debe completarlo con RUT o carta}
+        '413':
+          description: El archivo supera el tamaño máximo (ARC-003).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          description: Archivo rechazado completo (AL-02 a AL-04 de la HU-02). No devuelve filas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+              examples:
+                columnaFaltante:
+                  summary: CA-03 de la HU-02 (falta la columna concepto_retencion)
+                  value:
+                    type: urn:retencion-fuente:problema:ARC-005
+                    title: Faltan columnas obligatorias
+                    status: 422
+                    codigo: ARC-005
+                    motivo: 'Faltan columnas obligatorias: concepto_retencion'
+                    regla: AL-03 de la HU-02
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /archivos/errores-carga:
+    post:
+      tags: [Archivos]
+      operationId: generarErroresCarga
+      summary: Genera el .xlsx con los errores de la vista previa
+      description: |
+        A-05 de la HU-02. Una fila por rechazo: fila, identificación, columna, código y motivo. Sin montos
+        ni nombres: el esquema no los admite.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErroresCarga'
+            examples:
+              ca17:
+                summary: CA-17 de la HU-02
+                value:
+                  filas_rechazadas:
+                    - {fila: 8, identificacion: ID-0007, columna: concepto_retencion, codigo: FIL-006, motivo: Contabilidad debe completarlo con RUT o carta}
+      responses:
+        '200':
+          description: Archivo generado.
+          headers:
+            Content-Disposition:
+              description: 'attachment; filename="errores_carga.xlsx"'
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                $ref: '#/components/schemas/ArchivoXlsx'
+        '422':
+          $ref: '#/components/responses/Rechazo'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /archivos/exportaciones:
+    post:
+      tags: [Archivos]
+      operationId: exportarCorrida
+      summary: Genera el .xlsx de cuatro hojas de una corrida
+      description: |
+        V-08 de la HU-03. Hojas «Resumen», «Accionistas», «Cuotas» y «Rechazos», con las columnas de la
+        sección 7 de la HU-03. Los montos se escriben como celdas numéricas con formato de dos decimales,
+        sin fórmulas ni macros (RNF-06 de la HU-03), y cada hoja declara que los datos son sintéticos.
+        El servicio no recalcula: escribe lo que recibe. Antes de generar, verifica que la corrida sea
+        consistente (la suma de filas por estado es igual al total y al número de filas, y en los totales
+        neto = dividendos − retención − trasladable); si no lo es, responde 422 con ARC-007.
+        El nombre del accionista, si viene, solo se usa en memoria para la hoja «Accionistas».
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Corrida'
+            examples:
+              corridaReducida:
+                summary: Corrida reducida a tres filas de la prueba de la HU-02 (una calculada y dos rechazadas)
+                value:
+                  id_corrida: CORRIDA-20261211-001
+                  fecha_hora_corrida: '2026-12-11T10:00:00-05:00'
+                  datos_sinteticos: true
+                  parametros: *parametrosDemo
+                  filas:
+                    - fila: 2
+                      identificacion: ID-0001
+                      numero_acciones: 15000000
+                      tipo_contribuyente: JURIDICA_DOMICILIADA
+                      concepto_retencion: CONCEPTO_7_5
+                      estado: CALCULADO
+                      resultado: *resultadoCa02
+                    - fila: 8
+                      identificacion: ID-0007
+                      numero_acciones: 10000000
+                      tipo_contribuyente: JURIDICA_DOMICILIADA
+                      estado: RECHAZADO_FORMULARIO
+                      columna: concepto_retencion
+                      codigo: FIL-006
+                      motivo: Contabilidad debe completarlo con RUT o carta
+                    - fila: 9
+                      identificacion: ID-0008
+                      numero_acciones: 5000000
+                      tipo_contribuyente: NATURAL_NO_DOMICILIADA
+                      concepto_retencion: CONCEPTO_10
+                      estado: RECHAZADO_SERVICIO
+                      codigo: RET-007
+                      motivo: 'Sin regla definida: persona natural no domiciliada (SD-06 de la HU-01)'
+                  resumen:
+                    filas_por_estado:
+                      total: 3
+                      calculadas: 1
+                      rechazadas_formulario: 1
+                      rechazadas_servicio: 1
+                      error_tecnico: 0
+                      pendientes: 0
+                    totales:
+                      dividendos: '180000000.00'
+                      retencion: '13500000.00'
+                      trasladable: '750000.00'
+                      neto: '165750000.00'
+                  cobertura:
+                    acciones_corrida: 15000000
+                    participacion_corrida_porcentaje: '0.1875'
+                    dividendos:
+                      corrida: '180000000.00'
+                      distribucion: '96000000000.00'
+                      diferencia: '-95820000000.00'
+                    trasladable:
+                      corrida: '750000.00'
+                      distribucion: '400000000.00'
+                      diferencia: '-399250000.00'
+      responses:
+        '200':
+          description: Archivo generado.
+          headers:
+            Content-Disposition:
+              description: 'attachment; filename="resultado_corrida_[id_corrida].xlsx"'
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                $ref: '#/components/schemas/ArchivoXlsx'
+        '422':
+          $ref: '#/components/responses/Rechazo'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /archivos/rechazos:
+    post:
+      tags: [Archivos]
+      operationId: generarRechazosCorrida
+      summary: Genera el .xlsx de rechazos y errores de una corrida
+      description: |
+        V-09 de la HU-03. Solo la hoja «Rechazos», con fila, identificación, origen, columna, código y
+        motivo. Sin nombres ni montos: el esquema no los admite.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RechazosCorrida'
+            examples:
+              ca09:
+                summary: CA-09 de la HU-03
+                value:
+                  id_corrida: CORRIDA-20261211-001
+                  datos_sinteticos: true
+                  rechazos:
+                    - {fila: 8, identificacion: ID-0007, origen: FORMULARIO, columna: concepto_retencion, codigo: FIL-006, motivo: Contabilidad debe completarlo con RUT o carta}
+                    - {fila: 9, identificacion: ID-0008, origen: SERVICIO, codigo: RET-007, motivo: 'Sin regla definida: persona natural no domiciliada (SD-06 de la HU-01)'}
+      responses:
+        '200':
+          description: Archivo generado.
+          headers:
+            Content-Disposition:
+              description: 'attachment; filename="rechazos_corrida_[id_corrida].xlsx"'
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                $ref: '#/components/schemas/ArchivoXlsx'
+        '422':
+          $ref: '#/components/responses/Rechazo'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /salud:
+    get:
+      tags: [Operación]
+      operationId: consultarSalud
+      summary: Estado del servicio
+      description: No expone detalles internos.
+      responses:
+        '200':
+          description: El servicio está disponible.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Salud'
+              examples:
+                disponible:
+                  value: {estado: OK, version: 0.2.0, datos_sinteticos: true}
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
+
+components:
+  responses:
+    SolicitudMalFormada:
+      description: El cuerpo no es JSON válido (SOL-001).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    Rechazo:
+      description: La solicitud no cumple el esquema o una regla de validación.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ErrorInterno:
+      description: Error interno controlado (TEC-002). Sin detalles técnicos ni valores parciales.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    ServicioNoDisponible:
+      description: Falla una dependencia, como la traza (TEC-001; AL-14 de la HU-01). No calcula valores parciales.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+
+  schemas:
+    # ---------- Tipos básicos ----------
+    MontoEntrada:
+      type: string
+      description: Pesos como texto decimal, mayor o igual a cero, con hasta 2 decimales.
+      pattern: '^(0|[1-9][0-9]{0,17})(\.[0-9]{1,2})?$'
+      examples: ['400000000.00']
+    MontoEntradaPositivo:
+      type: string
+      description: Pesos como texto decimal, mayor que cero, con hasta 2 decimales.
+      pattern: '^(?!0+(\.0+)?$)(0|[1-9][0-9]{0,17})(\.[0-9]{1,2})?$'
+      examples: ['96000000000.00']
+    DividendoPorAccion:
+      type: string
+      description: Pesos por acción como texto decimal, mayor que cero, con hasta 4 decimales.
+      pattern: '^(?!0+(\.0+)?$)(0|[1-9][0-9]{0,11})(\.[0-9]{1,4})?$'
+      examples: ['1.0000']
+    Tarifa:
+      type: string
+      description: Porcentaje de 0 a 100 como texto decimal, con hasta 2 decimales. "7.5" es 7,5 %.
+      pattern: '^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$'
+      examples: ['7.5']
+    Monto:
+      type: string
+      description: Pesos como texto decimal sin redondear; puede ser negativo (diferencias).
+      pattern: '^-?(0|[1-9][0-9]{0,27})(\.[0-9]{1,28})?$'
+      examples: ['180000000.00']
+    MontoNoNegativo:
+      type: string
+      description: Pesos como texto decimal sin redondear, mayor o igual a cero.
+      pattern: '^(0|[1-9][0-9]{0,27})(\.[0-9]{1,28})?$'
+      examples: ['13500000.00']
+    Porcentaje:
+      type: string
+      description: Porcentaje como texto decimal sin redondear. "0.1875" es 0,1875 %.
+      pattern: '^(0|[1-9][0-9]{0,2})(\.[0-9]{1,28})?$'
+      examples: ['0.1875']
+    Identificacion:
+      type: string
+      description: Identificación del accionista, hasta 20 caracteres (dígitos, letras y guion), como en la sección 7 de la HU-02. Nunca va a los logs técnicos.
+      pattern: '^[0-9A-Za-z-]{1,20}$'
+      examples: [ID-0001]
+    IdCorrida:
+      type: string
+      description: Identificador de la corrida que genera la aplicación web, común a todas sus solicitudes (RF-02 de la HU-02).
+      pattern: '^[A-Za-z0-9-]{1,40}$'
+      examples: [CORRIDA-20261211-001]
+    NumeroAcciones:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    TipoContribuyente:
+      type: string
+      description: Lo asigna Contabilidad (R20). Textos del Excel en `POST /archivos/lecturas`.
+      enum: [JURIDICA_DOMICILIADA, JURIDICA_NO_DOMICILIADA, NATURAL_DOMICILIADA, NATURAL_NO_DOMICILIADA]
+    ConceptoRetencion:
+      type: string
+      description: Lo asigna Contabilidad y nunca llega vacío (R19). GRUPO_AVAL es propuesta (sección 7 de la HU-01).
+      enum: [EXENTO_POR_NORMA, GRUPO_EMPRESARIAL, CONCEPTO_7_5, CONCEPTO_10, MAYOR_300_UVT_10, GRUPO_AVAL]
+    ColumnaPlantilla:
+      type: string
+      enum: [identificacion, nombre, numero_acciones, tipo_contribuyente, concepto_retencion, trasladable_ya_aplicada]
+    ArchivoXlsx:
+      type: string
+      format: binary
+      contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      description: Archivo .xlsx sin macros.
+
+    # ---------- Cálculo (HU-01) ----------
+    DividendosAnio:
+      type: object
+      required: [forma, valor]
+      additionalProperties: false
+      properties:
+        forma:
+          const: DIVIDENDOS_ANIO
+        valor:
+          $ref: '#/components/schemas/MontoEntradaPositivo'
+      description: Dividendos (utilidades decretadas) del año de la distribución, como las fórmulas del Excel (SD-09 de la HU-02).
+    DividendoAccionMensual:
+      type: object
+      required: [forma, valor]
+      additionalProperties: false
+      properties:
+        forma:
+          const: DIVIDENDO_ACCION_MENSUAL
+        valor:
+          $ref: '#/components/schemas/DividendoPorAccion'
+      description: Dividendo por acción mensual, como la celda «Dividendo por Acción» del Excel; el año es valor × acciones × 12 (Hipótesis, PA-05 de la HU-01).
+    Dividendo:
+      oneOf:
+        - $ref: '#/components/schemas/DividendosAnio'
+        - $ref: '#/components/schemas/DividendoAccionMensual'
+      discriminator:
+        propertyName: forma
+        mapping:
+          DIVIDENDOS_ANIO: '#/components/schemas/DividendosAnio'
+          DIVIDENDO_ACCION_MENSUAL: '#/components/schemas/DividendoAccionMensual'
+    TarifasPorConcepto:
+      type: object
+      description: Tarifa de cada concepto, siempre como parámetro (R11; CA-14 de la HU-01). El código no tiene tarifas escritas.
+      required: [exento_por_norma, grupo_empresarial, concepto_7_5, concepto_10, mayor_300_uvt_10, grupo_aval]
+      additionalProperties: false
+      properties:
+        exento_por_norma: {$ref: '#/components/schemas/Tarifa'}
+        grupo_empresarial: {$ref: '#/components/schemas/Tarifa'}
+        concepto_7_5: {$ref: '#/components/schemas/Tarifa'}
+        concepto_10: {$ref: '#/components/schemas/Tarifa'}
+        mayor_300_uvt_10: {$ref: '#/components/schemas/Tarifa'}
+        grupo_aval: {$ref: '#/components/schemas/Tarifa'}
+    ParametrosDistribucion:
+      type: object
+      description: Parámetros de la distribución (sección 7 de la HU-01 y de la HU-02). Ninguno tiene valor por defecto (AL-04 de la HU-01).
+      required: [id_distribucion, ejercicio, fecha_corte, dividendo, total_acciones, numero_cuotas, uvt, umbral_uvt, tarifas, trasladable_total]
+      additionalProperties: false
+      properties:
+        id_distribucion:
+          type: string
+          pattern: '^[A-Za-z0-9-]{1,30}$'
+        ejercicio:
+          type: integer
+          minimum: 1900
+          maximum: 9999
+          description: Año de 4 dígitos, no mayor al año actual (lo valida el servicio con RET-003).
+        fecha_corte:
+          type: string
+          format: date
+          description: Fecha de corte de la distribución (SD-08 de la HU-01).
+        dividendo:
+          $ref: '#/components/schemas/Dividendo'
+        total_acciones:
+          $ref: '#/components/schemas/NumeroAcciones'
+        numero_cuotas:
+          type: integer
+          minimum: 1
+          maximum: 12
+        uvt:
+          type: string
+          pattern: '^[1-9][0-9]{0,11}$'
+          description: Valor de la UVT de la distribución en pesos, entero (R21; SD-02 de la HU-01).
+        umbral_uvt:
+          type: integer
+          minimum: 1
+          description: Umbral en número de UVT (R22); en la demo, 300.
+        tarifas:
+          $ref: '#/components/schemas/TarifasPorConcepto'
+        trasladable_total:
+          $ref: '#/components/schemas/MontoEntrada'
+        cuotas_trasladable_aval:
+          type: integer
+          enum: [6, 12]
+          description: Obligatorio si el accionista tiene concepto GRUPO_AVAL (R30; SD-04 de la HU-01). No puede ser mayor que numero_cuotas.
+    AccionistaEntrada:
+      type: object
+      description: Datos de un accionista. No admite el nombre ni otros campos (SD-08 de la HU-02).
+      required: [identificacion, numero_acciones, tipo_contribuyente, concepto_retencion, trasladable_ya_aplicada]
+      additionalProperties: false
+      properties:
+        identificacion:
+          $ref: '#/components/schemas/Identificacion'
+        numero_acciones:
+          $ref: '#/components/schemas/NumeroAcciones'
+        tipo_contribuyente:
+          $ref: '#/components/schemas/TipoContribuyente'
+        concepto_retencion:
+          $ref: '#/components/schemas/ConceptoRetencion'
+        trasladable_ya_aplicada:
+          type: boolean
+          description: Marca de trasladable ya descontada en un pago anterior (R26).
+    SolicitudCalculo:
+      type: object
+      required: [distribucion, accionista]
+      additionalProperties: false
+      properties:
+        id_corrida:
+          $ref: '#/components/schemas/IdCorrida'
+        distribucion:
+          $ref: '#/components/schemas/ParametrosDistribucion'
+        accionista:
+          $ref: '#/components/schemas/AccionistaEntrada'
+    ValoresPeriodo:
+      type: object
+      required: [dividendos, retencion, trasladable, neto]
+      additionalProperties: false
+      properties:
+        dividendos: {$ref: '#/components/schemas/MontoNoNegativo'}
+        retencion: {$ref: '#/components/schemas/MontoNoNegativo'}
+        trasladable: {$ref: '#/components/schemas/MontoNoNegativo'}
+        neto:
+          $ref: '#/components/schemas/Monto'
+          description: dividendos − retención − trasladable.
+    Cuota:
+      type: object
+      required: [numero, dividendos, retencion, trasladable, neto]
+      additionalProperties: false
+      properties:
+        numero:
+          type: integer
+          minimum: 1
+          maximum: 12
+        dividendos: {$ref: '#/components/schemas/MontoNoNegativo'}
+        retencion: {$ref: '#/components/schemas/MontoNoNegativo'}
+        trasladable: {$ref: '#/components/schemas/MontoNoNegativo'}
+        neto: {$ref: '#/components/schemas/Monto'}
+    Desglose:
+      type: object
+      description: Base de la retención y tarifa aplicada (detalle de la HU-03). umbral_pesos y exceso_umbral solo vienen en MAYOR_300_UVT_10.
+      required: [base_retencion, tarifa_aplicada_porcentaje]
+      additionalProperties: false
+      properties:
+        base_retencion: {$ref: '#/components/schemas/MontoNoNegativo'}
+        tarifa_aplicada_porcentaje: {$ref: '#/components/schemas/Tarifa'}
+        umbral_pesos: {$ref: '#/components/schemas/MontoNoNegativo'}
+        exceso_umbral:
+          $ref: '#/components/schemas/MontoNoNegativo'
+          description: max(0, dividendos − umbral_pesos).
+    ReglaAplicada:
+      type: object
+      required: [regla, descripcion, estado]
+      additionalProperties: false
+      properties:
+        regla:
+          type: string
+          pattern: '^R[0-9]{1,2}$'
+        descripcion:
+          type: string
+          maxLength: 120
+        estado:
+          type: string
+          enum: [CONFIRMADA, DICHA, HIPOTESIS, DESCONOCIDA]
+        supuesto:
+          type: string
+          pattern: '^SD-[0-9]{2}$'
+          description: Supuesto de la demo asociado, de la sección 14 de la HU-01.
+    ResultadoCalculo:
+      type: object
+      required: [id_solicitud, fecha_hora, estado, datos_sinteticos, version_calculo, identificacion, participacion_porcentaje, anual, desglose, cuotas, trasladable_aplicada_en_esta_respuesta, parametros_usados, reglas_aplicadas]
+      additionalProperties: false
+      properties:
+        id_solicitud:
+          type: string
+          format: uuid
+          description: Identificador de la solicitud en la traza (POST-02 de la HU-01).
+        id_corrida:
+          $ref: '#/components/schemas/IdCorrida'
+        fecha_hora:
+          type: string
+          format: date-time
+        estado:
+          const: CALCULADO
+        datos_sinteticos:
+          type: boolean
+        version_calculo:
+          type: string
+          pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+        identificacion:
+          $ref: '#/components/schemas/Identificacion'
+        participacion_porcentaje:
+          $ref: '#/components/schemas/Porcentaje'
+        anual:
+          $ref: '#/components/schemas/ValoresPeriodo'
+        desglose:
+          $ref: '#/components/schemas/Desglose'
+        cuotas:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/Cuota'
+        trasladable_aplicada_en_esta_respuesta:
+          type: boolean
+          description: Indica a quien llama que debe registrar la trasladable como aplicada (POST-03 de la HU-01).
+        parametros_usados:
+          $ref: '#/components/schemas/ParametrosDistribucion'
+        reglas_aplicadas:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReglaAplicada'
+
+    # ---------- Archivos (HU-02 y HU-03) ----------
+    FilaLeida:
+      type: object
+      required: [fila, identificacion, numero_acciones, tipo_contribuyente, concepto_retencion, trasladable_ya_aplicada]
+      additionalProperties: false
+      properties:
+        fila:
+          type: integer
+          minimum: 2
+          description: Número de fila en la hoja; la fila 1 es el encabezado.
+        identificacion: {$ref: '#/components/schemas/Identificacion'}
+        nombre:
+          type: string
+          maxLength: 120
+          description: Solo si el archivo trae la columna; sin espacios sobrantes. Solo para la HU-03.
+        numero_acciones: {$ref: '#/components/schemas/NumeroAcciones'}
+        tipo_contribuyente: {$ref: '#/components/schemas/TipoContribuyente'}
+        concepto_retencion: {$ref: '#/components/schemas/ConceptoRetencion'}
+        trasladable_ya_aplicada: {type: boolean}
+    RechazoFila:
+      type: object
+      description: |
+        Rechazo de una fila en la lectura. Códigos:
+        - FIL-001 (identificacion): «Falta la identificación» (AL-05 de la HU-02).
+        - FIL-002 (identificacion): «Identificación repetida en las filas [n] y [m]» (AL-09, RF-05).
+        - FIL-003 (identificacion): «La identificación admite hasta 20 caracteres: dígitos, letras y guion»
+          (sección 7 de la HU-02).
+        - FIL-004 (numero_acciones): «El número de acciones debe ser un entero mayor que cero» (AL-05).
+        - FIL-005 (tipo_contribuyente): «Tipo no válido; use un valor de la lista» (AL-07).
+        - FIL-006 (concepto_retencion): «Contabilidad debe completarlo con RUT o carta» (AL-06, R19).
+        - FIL-007 (concepto_retencion): «Concepto no válido; use un valor de la lista» (AL-07, AL-17).
+        - FIL-008 (trasladable_ya_aplicada): «Indique si la trasladable ya se aplicó (Sí o No)» (AL-08).
+        - FIL-009 (cualquier columna): «La celda [columna][fila] tiene una fórmula sin valor calculado; abra
+          el archivo en Excel, guárdelo y cárguelo de nuevo» (LX-04 de la ARQ-01).
+        - FIL-010 (nombre): «El nombre admite hasta 120 caracteres» (Hipótesis).
+      required: [fila, columna, codigo, motivo]
+      additionalProperties: false
+      properties:
+        fila: {type: integer, minimum: 2}
+        identificacion:
+          $ref: '#/components/schemas/Identificacion'
+          description: Se omite si la fila no la trajo o no es válida.
+        columna: {$ref: '#/components/schemas/ColumnaPlantilla'}
+        codigo:
+          type: string
+          pattern: '^FIL-[0-9]{3}$'
+        motivo:
+          type: string
+          maxLength: 200
+    LecturaArchivo:
+      type: object
+      required: [version_plantilla, incluye_nombre, total_filas, requiere_cuotas_aval, filas_validas, filas_rechazadas]
+      additionalProperties: false
+      properties:
+        version_plantilla:
+          type: string
+        incluye_nombre:
+          type: boolean
+        total_filas:
+          type: integer
+          minimum: 1
+          description: Filas de accionistas leídas (sin el encabezado).
+        requiere_cuotas_aval:
+          type: boolean
+          description: true si alguna fila válida tiene concepto GRUPO_AVAL; la aplicación web pide entonces cuotas_trasladable_aval (AL-10 de la HU-02).
+        filas_validas:
+          type: array
+          items: {$ref: '#/components/schemas/FilaLeida'}
+        filas_rechazadas:
+          type: array
+          items: {$ref: '#/components/schemas/RechazoFila'}
+    ErroresCarga:
+      type: object
+      required: [filas_rechazadas]
+      additionalProperties: false
+      properties:
+        filas_rechazadas:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/RechazoFila'}
+    EstadoFila:
+      type: string
+      enum: [CALCULADO, RECHAZADO_FORMULARIO, RECHAZADO_SERVICIO, ERROR_TECNICO, PENDIENTE]
+      description: Estados de la fila en la corrida (salida de la HU-02).
+    FilaCorrida:
+      type: object
+      description: Una fila del archivo en la corrida. Si estado es CALCULADO, trae resultado y los datos del accionista.
+      required: [fila, estado]
+      additionalProperties: false
+      properties:
+        fila: {type: integer, minimum: 2}
+        identificacion: {$ref: '#/components/schemas/Identificacion'}
+        nombre: {type: string, maxLength: 120}
+        numero_acciones: {$ref: '#/components/schemas/NumeroAcciones'}
+        tipo_contribuyente: {$ref: '#/components/schemas/TipoContribuyente'}
+        concepto_retencion: {$ref: '#/components/schemas/ConceptoRetencion'}
+        estado: {$ref: '#/components/schemas/EstadoFila'}
+        columna: {$ref: '#/components/schemas/ColumnaPlantilla'}
+        codigo:
+          type: string
+          pattern: '^(FIL|RET|TEC)-[0-9]{3}$'
+        motivo: {type: string, maxLength: 200}
+        resultado: {$ref: '#/components/schemas/ResultadoCalculo'}
+      if:
+        properties:
+          estado: {const: CALCULADO}
+      then:
+        required: [identificacion, numero_acciones, tipo_contribuyente, concepto_retencion, resultado]
+    ResumenCorrida:
+      type: object
+      required: [filas_por_estado, totales]
+      additionalProperties: false
+      properties:
+        filas_por_estado:
+          type: object
+          required: [total, calculadas, rechazadas_formulario, rechazadas_servicio, error_tecnico, pendientes]
+          additionalProperties: false
+          properties:
+            total: {type: integer, minimum: 0}
+            calculadas: {type: integer, minimum: 0}
+            rechazadas_formulario: {type: integer, minimum: 0}
+            rechazadas_servicio: {type: integer, minimum: 0}
+            error_tecnico: {type: integer, minimum: 0}
+            pendientes: {type: integer, minimum: 0}
+        totales:
+          $ref: '#/components/schemas/ValoresPeriodo'
+          description: Suma de los accionistas calculados, con aritmética decimal exacta.
+    Comparacion:
+      type: object
+      required: [corrida, distribucion, diferencia]
+      additionalProperties: false
+      properties:
+        corrida: {$ref: '#/components/schemas/Monto'}
+        distribucion: {$ref: '#/components/schemas/Monto'}
+        diferencia:
+          $ref: '#/components/schemas/Monto'
+          description: corrida − distribución. Negativa si la corrida no incluye todas las acciones.
+    Cobertura:
+      type: object
+      description: Control de cobertura de la HU-03 (CA-22; supuesto SD-07 de la HU-03).
+      required: [acciones_corrida, participacion_corrida_porcentaje, dividendos, trasladable]
+      additionalProperties: false
+      properties:
+        acciones_corrida:
+          type: integer
+          minimum: 0
+        participacion_corrida_porcentaje:
+          $ref: '#/components/schemas/Porcentaje'
+        dividendos:
+          $ref: '#/components/schemas/Comparacion'
+        trasladable:
+          $ref: '#/components/schemas/Comparacion'
+    Corrida:
+      type: object
+      description: Corrida completa que arma la aplicación web (salida de la HU-02; entrada de la HU-03).
+      required: [id_corrida, fecha_hora_corrida, datos_sinteticos, parametros, filas, resumen, cobertura]
+      additionalProperties: false
+      properties:
+        id_corrida: {$ref: '#/components/schemas/IdCorrida'}
+        fecha_hora_corrida: {type: string, format: date-time}
+        datos_sinteticos: {type: boolean}
+        parametros: {$ref: '#/components/schemas/ParametrosDistribucion'}
+        filas:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/FilaCorrida'}
+        resumen: {$ref: '#/components/schemas/ResumenCorrida'}
+        cobertura: {$ref: '#/components/schemas/Cobertura'}
+    RechazoCorrida:
+      type: object
+      required: [fila, origen, codigo, motivo]
+      additionalProperties: false
+      properties:
+        fila: {type: integer, minimum: 2}
+        identificacion: {$ref: '#/components/schemas/Identificacion'}
+        origen:
+          type: string
+          enum: [FORMULARIO, SERVICIO, TECNICO]
+        columna: {$ref: '#/components/schemas/ColumnaPlantilla'}
+        codigo:
+          type: string
+          pattern: '^(FIL|RET|TEC)-[0-9]{3}$'
+        motivo: {type: string, maxLength: 200}
+    RechazosCorrida:
+      type: object
+      required: [id_corrida, datos_sinteticos, rechazos]
+      additionalProperties: false
+      properties:
+        id_corrida: {$ref: '#/components/schemas/IdCorrida'}
+        datos_sinteticos: {type: boolean}
+        rechazos:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/RechazoCorrida'}
+
+    # ---------- Operación y errores ----------
+    Salud:
+      type: object
+      required: [estado, version, datos_sinteticos]
+      additionalProperties: false
+      properties:
+        estado:
+          const: OK
+        version:
+          type: string
+        datos_sinteticos:
+          type: boolean
+    Problema:
+      type: object
+      description: |
+        Problem Details (RFC 9457) con `codigo` y `motivo` en español. Nunca trae valores parciales,
+        identificaciones de otros accionistas ni detalles técnicos internos.
+
+        | Código | HTTP | Cuándo | Referencia |
+        |---|---|---|---|
+        | SOL-001 | 400 | El cuerpo no es JSON válido | — |
+        | RET-001 | 422 | El dividendo de la distribución no es mayor que cero o el total de acciones no es mayor que cero | AL-01 de la HU-01 |
+        | RET-002 | 422 | Falta un parámetro de la distribución; `campo` lo indica | AL-04 de la HU-01 |
+        | RET-003 | 422 | Un parámetro tiene formato o valor no válido (por ejemplo, ejercicio mayor al año actual o cuotas fuera de rango) | AL-04 de la HU-01 |
+        | RET-004 | 422 | Falta la identificación o el número de acciones no es un entero mayor que cero | AL-02 de la HU-01 |
+        | RET-005 | 422 | El concepto llega vacío: «Contabilidad debe completarlo con RUT o carta» | AL-03 de la HU-01, R19 |
+        | RET-006 | 422 | El tipo de contribuyente y el concepto no forman una combinación válida | AL-03 de la HU-01, R20 |
+        | RET-007 | 422 | Persona natural no domiciliada: «sin regla definida» | AL-03 y SD-06 de la HU-01, R35 |
+        | RET-008 | 422 | Falta la marca de trasladable ya aplicada | AL-05 de la HU-01, R26 |
+        | RET-009 | 422 | Accionista Grupo Aval sin cuotas_trasladable_aval, o con más cuotas que numero_cuotas | AL-04 y AL-07 de la HU-01, R30 |
+        | RET-010 | 422 | La solicitud trae un campo no admitido, por ejemplo el nombre del accionista | SD-08 de la HU-02 |
+        | ARC-001 | 422 | El archivo no es .xlsx, está dañado o protegido con contraseña | AL-02 de la HU-02 |
+        | ARC-002 | 422 | El archivo trae macros | AL-02 de la HU-02; LX-01 de la ARQ-01 |
+        | ARC-003 | 413 | El archivo supera el tamaño máximo | AL-02 de la HU-02 |
+        | ARC-004 | 422 | Falta la hoja «Accionistas» o la hoja «Control», o la versión de la plantilla no coincide | AL-03 de la HU-02 |
+        | ARC-005 | 422 | Faltan columnas obligatorias; el motivo las lista | AL-03 de la HU-02 |
+        | ARC-006 | 422 | El archivo no trae accionistas o supera el máximo de filas | AL-04 y SD-04 de la HU-02 |
+        | ARC-007 | 422 | La corrida enviada a exportar no es consistente | RV-02 de la HU-03 |
+        | TEC-001 | 503 | Falla una dependencia, como la traza | AL-14 de la HU-01 |
+        | TEC-002 | 500 | Error interno no controlado | AL-14 de la HU-01 |
+      required: [type, title, status, codigo, motivo]
+      properties:
+        type:
+          type: string
+          description: URN del problema, por ejemplo urn:retencion-fuente:problema:RET-007.
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        codigo:
+          type: string
+          pattern: '^(SOL|RET|ARC|TEC)-[0-9]{3}$'
+        motivo:
+          type: string
+          maxLength: 300
+        campo:
+          type: string
+          description: Ruta del campo que causa el rechazo, por ejemplo distribucion.uvt.
+        regla:
+          type: string
+          description: Camino alternativo o regla que sustenta el rechazo.
+        id_solicitud:
+          type: string
+          format: uuid

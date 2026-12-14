@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="920" viewBox="0 0 1280 920">
+<defs><style>text{font-family:Arial,'Liberation Sans','DejaVu Sans',sans-serif}</style><marker id="m_navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0B2545"/></marker><marker id="m_blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1F5F99"/></marker><marker id="m_gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7A8794"/></marker></defs>
+<rect width="1280" height="920" fill="#FFFFFF"/>
+<text x="40" y="44" font-size="24" font-weight="bold" fill="#0B2545">Retención en la fuente – Arquitectura de contenedores de la demo</text>
+<text x="40" y="68" font-size="12.5" fill="#5B6770">ARQ-01 Demo v0.2 · se ejecuta solo en una MacBook Pro, sin autenticación · cubre HU-01, HU-02 y HU-03 · cifras sintéticas</text>
+<line x1="880" y1="92" x2="930" y2="92" stroke="#0B2545" stroke-width="1.9" marker-end="url(#m_navy)"/>
+<text x="940" y="96" font-size="11" fill="#5B6770">Demo (local)</text>
+<line x1="1060" y1="92" x2="1100" y2="92" stroke="#1F5F99" stroke-width="1.9" stroke-dasharray="6 4" marker-end="url(#m_blue)"/>
+<text x="1110" y="96" font-size="11" fill="#5B6770">Fase posterior</text>
+<line x1="880" y1="112" x2="930" y2="112" stroke="#7A8794" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="940" y="116" font-size="11" fill="#5B6770">Contrato</text>
+<circle cx="1071" cy="108" r="11" fill="#B45309"/>
+<text x="1071" y="112.5" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">!</text>
+<text x="1088" y="112" font-size="11" fill="#5B6770">Por confirmar</text>
+<rect x="40" y="170" width="210" height="90" rx="10" fill="#FFFFFF" stroke="#0B2545" stroke-width="1.5"/>
+<text x="145" y="200" font-size="14" font-weight="bold" fill="#0B2545" text-anchor="middle">Usuaria funcional</text>
+<text x="145" y="222" font-size="11" fill="#5B6770" text-anchor="middle">Área de Accionistas</text>
+<text x="145" y="238" font-size="11" fill="#5B6770" text-anchor="middle">usa el navegador de la Mac</text>
+<rect x="40" y="330" width="210" height="100" rx="10" fill="#FFFFFF" stroke="#0B2545" stroke-width="1.5"/>
+<text x="145" y="358" font-size="13.5" font-weight="bold" fill="#0B2545" text-anchor="middle">Contabilidad y Tributaria</text>
+<text x="145" y="380" font-size="11" fill="#5B6770" text-anchor="middle">Entrega el Excel de la distribución;</text>
+<text x="145" y="396" font-size="11" fill="#5B6770" text-anchor="middle">la usuaria copia sus columnas</text>
+<text x="145" y="412" font-size="11" fill="#5B6770" text-anchor="middle">a la plantilla</text>
+<line x1="145" y1="330" x2="145" y2="260" stroke="#0B2545" stroke-width="1.9" marker-end="url(#m_navy)"/>
+<text x="155" y="300" font-size="10.5" font-weight="bold" fill="#0B2545">Excel</text>
+<rect x="290" y="130" width="700" height="620" rx="12" fill="#F4F7FA" stroke="#0B2545" stroke-width="1.6"/>
+<text x="310" y="154" font-size="14" font-weight="bold" fill="#0B2545">MacBook Pro · macOS 26 (Intel x86_64)</text>
+<text x="970" y="154" font-size="11" fill="#5B6770" text-anchor="end">todo escucha solo en 127.0.0.1</text>
+<line x1="250" y1="205" x2="320" y2="205" stroke="#0B2545" stroke-width="1.9" marker-end="url(#m_navy)"/>
+<text x="285" y="196" font-size="10.5" font-weight="bold" fill="#0B2545" text-anchor="middle">Usa</text>
+<rect x="320" y="170" width="640" height="70" rx="8" fill="#FFFFFF" stroke="#0B2545" stroke-width="1.5"/>
+<text x="640" y="194" font-size="14" font-weight="bold" fill="#0B2545" text-anchor="middle">Navegador</text>
+<text x="640" y="213" font-size="11" fill="#5B6770" text-anchor="middle">Pantalla de carga (HU-02) y pantalla de resultado (HU-03)</text>
+<text x="640" y="229" font-size="11" fill="#5B6770" text-anchor="middle">HTML, CSS y JavaScript sin framework · no hace aritmética con montos</text>
+<line x1="465" y1="240" x2="465" y2="280" stroke="#0B2545" stroke-width="1.9" marker-start="url(#m_navy)" marker-end="url(#m_navy)"/>
+<text x="477" y="264" font-size="10.5" font-weight="bold" fill="#0B2545">HTTP · sin inicio de sesión</text>
+<rect x="320" y="280" width="290" height="290" rx="10" fill="#E8F1FA" stroke="#1F5F99" stroke-width="2.2"/>
+<text x="465" y="304" font-size="15" font-weight="bold" fill="#0B2545" text-anchor="middle">Aplicación web</text>
+<text x="465" y="322" font-size="11" fill="#5B6770" text-anchor="middle">Node.js 26 LTS + Express 5 · 127.0.0.1:3000</text>
+<rect x="335" y="336" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="465" y="355" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">W-01 · Pantallas y sesión</text>
+<text x="465" y="372" font-size="10.5" fill="#5B6770" text-anchor="middle">Sin autenticación · sesión anónima</text>
+<rect x="335" y="390" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="465" y="409" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">W-04 · Orquestador de corridas</text>
+<text x="465" y="426" font-size="10.5" fill="#5B6770" text-anchor="middle">1 llamada por accionista · avance · cancelar</text>
+<rect x="335" y="444" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="465" y="463" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">W-05 · Resumen y cobertura</text>
+<text x="465" y="480" font-size="10.5" fill="#5B6770" text-anchor="middle">decimal.js 10.6.0 · montos exactos</text>
+<rect x="335" y="498" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="465" y="517" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">W-03 · Cliente del servicio</text>
+<text x="465" y="534" font-size="10.5" fill="#5B6770" text-anchor="middle">fetch nativo · sin llave de API</text>
+<line x1="610" y1="413" x2="670" y2="413" stroke="#0B2545" stroke-width="1.9" marker-start="url(#m_navy)" marker-end="url(#m_navy)"/>
+<text x="640" y="403" font-size="10" font-weight="bold" fill="#0B2545" text-anchor="middle">REST</text>
+<text x="640" y="430" font-size="10" font-weight="bold" fill="#0B2545" text-anchor="middle">JSON</text>
+<text x="640" y="443" font-size="10" font-weight="bold" fill="#0B2545" text-anchor="middle">y .xlsx</text>
+<rect x="670" y="280" width="290" height="290" rx="10" fill="#E8F1FA" stroke="#1F5F99" stroke-width="2.2"/>
+<text x="815" y="304" font-size="15" font-weight="bold" fill="#0B2545" text-anchor="middle">Servicio de retención</text>
+<text x="815" y="322" font-size="11" fill="#5B6770" text-anchor="middle">.NET 10 LTS + ASP.NET Core · 127.0.0.1:5080</text>
+<rect x="685" y="336" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="815" y="355" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">S-01 · API REST</text>
+<text x="815" y="372" font-size="10.5" fill="#5B6770" text-anchor="middle">Implementa el contrato 0.2.0 · sin llave</text>
+<rect x="685" y="390" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="815" y="409" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">S-02 · Motor de liquidación</text>
+<text x="815" y="426" font-size="10.5" fill="#5B6770" text-anchor="middle">decimal de C# · sin redondeo intermedio</text>
+<rect x="685" y="444" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="815" y="463" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">S-04 · Archivos Excel</text>
+<text x="815" y="480" font-size="10.5" fill="#5B6770" text-anchor="middle">ClosedXML 0.105 · lee valores, no fórmulas</text>
+<rect x="685" y="498" width="260" height="46" rx="7" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.2"/>
+<text x="815" y="517" font-size="12" font-weight="bold" fill="#0B2545" text-anchor="middle">S-05 · Traza</text>
+<text x="815" y="534" font-size="10.5" fill="#5B6770" text-anchor="middle">Interfaz · SQLite hoy, Oracle 19c después</text>
+<rect x="320" y="600" width="290" height="56" rx="8" fill="#FFFFFF" stroke="#7A8794" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="465" y="624" font-size="13" font-weight="bold" fill="#0B2545" text-anchor="middle">Contrato OpenAPI 3.1</text>
+<text x="465" y="642" font-size="10.5" fill="#5B6770" text-anchor="middle">contracts/retencion-api.openapi.yaml</text>
+<circle cx="604" cy="606" r="10" fill="#B45309"/>
+<text x="604" y="610.5" font-size="11.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">!</text>
+<line x1="465" y1="600" x2="465" y2="570" stroke="#7A8794" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="475" y="590" font-size="10" fill="#5B6770">consume</text>
+<line x1="612" y1="628" x2="680" y2="572" stroke="#7A8794" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="640" y="652" font-size="10" fill="#5B6770" text-anchor="middle">implementa</text>
+<rect x="670" y="600" width="290" height="56" rx="8" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.5"/>
+<text x="815" y="624" font-size="13" font-weight="bold" fill="#0B2545" text-anchor="middle">Base de traza · SQLite</text>
+<text x="815" y="642" font-size="10.5" fill="#5B6770" text-anchor="middle">datos/traza.db · sin nombres de accionistas</text>
+<line x1="900" y1="570" x2="900" y2="600" stroke="#0B2545" stroke-width="1.9" marker-end="url(#m_navy)"/>
+<text x="310" y="690" font-size="10.5" fill="#5B6770">Sin WebLogic, sin autenticación y sin Docker. Puertos 3000 y 5080 (se evitan 5000 y 7000, del AirPlay de macOS).</text>
+<text x="310" y="708" font-size="10.5" fill="#5B6770">El Excel se lee y se genera solo en el servicio (ClosedXML); la corrida vive en la memoria de la aplicación web.</text>
+<text x="310" y="726" font-size="10.5" fill="#5B6770">El navegador nunca llama al servicio. Sin autenticación, la barrera es escuchar solo en 127.0.0.1.</text>
+<rect x="1030" y="250" width="210" height="300" rx="10" fill="#FFFFFF" stroke="#1F5F99" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1135" y="278" font-size="13" font-weight="bold" fill="#1F5F99" text-anchor="middle">Fase posterior</text>
+<text x="1135" y="296" font-size="10.5" fill="#5B6770" text-anchor="middle">fuera de la demo</text>
+<text x="1048" y="328" font-size="11.5" font-weight="bold" fill="#0B2545">Aplicativo Accionistas</text>
+<text x="1048" y="344" font-size="10.5" fill="#5B6770">consume el contrato OpenAPI</text>
+<text x="1048" y="378" font-size="11.5" font-weight="bold" fill="#0B2545">Oracle 19c del banco</text>
+<text x="1048" y="394" font-size="10.5" fill="#5B6770">reemplaza a SQLite en la traza</text>
+<text x="1048" y="428" font-size="11.5" font-weight="bold" fill="#0B2545">Autenticación</text>
+<text x="1048" y="444" font-size="10.5" fill="#5B6770">si el banco decide continuar</text>
+<text x="1048" y="478" font-size="11.5" font-weight="bold" fill="#0B2545">Despliegue en el banco</text>
+<text x="1048" y="494" font-size="10.5" fill="#5B6770">por ahora no se hace</text>
+<line x1="960" y1="300" x2="1030" y2="300" stroke="#1F5F99" stroke-width="1.9" stroke-dasharray="6 4" marker-end="url(#m_blue)"/>
+<text x="995" y="290" font-size="10" font-weight="bold" fill="#1F5F99" text-anchor="middle">Integración</text>
+<rect x="40" y="780" width="1200" height="115" rx="10" fill="#FFF6E5" stroke="#B45309" stroke-width="1.2"/>
+<text x="60" y="806" font-size="14" font-weight="bold" fill="#B45309">Supuestos y puntos por confirmar</text>
+<text x="60" y="828" font-size="12" fill="#0B2545">•  Respuestas del 14 dic: la demo no tiene autenticación, por ahora no se despliega en el banco y la retención es mes a mes.</text>
+<text x="60" y="846" font-size="12" fill="#0B2545">!  Montos como texto decimal en el contrato («180000000.00»), para no perder exactitud en JavaScript; se confirma en el OpenAPI.</text>
+<text x="60" y="864" font-size="12" fill="#0B2545">•  El Excel se lee con el valor que guardó Excel en cada celda, nunca recalculando fórmulas; solo .xlsx sin macros, leído en memoria.</text>
+<text x="60" y="882" font-size="12" fill="#0B2545">•  La corrida vive en la memoria de la aplicación web y no se guarda: se exporta antes de cerrar (HU-02 y HU-03).</text>
+</svg>
