@@ -19,3 +19,5 @@ obj/
 
 # Sistema
 .DS_Store
+datos/*
+!datos/.gitkeep
